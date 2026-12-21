@@ -140,6 +140,21 @@ output.tree.render
 //       Determinant (-55.0) is < 0: Failed
 ```
 
+## Loops
+
+`Logged` runs each step immediately, so a loop written as recursive `flatMap` calls uses stack frames for every step and overflows on long loops, such as 10,000 steps with the default JVM stack. Use `Logged.tailRecM` instead. It repeats a step until the step returns `Right(result)` and logs each step in order:
+
+```scala
+val total = Logged.tailRecM[String, (Int, Long), Long]((100000, 0L)):
+  case (0, sum) => success(Right(sum), s"Total: $sum")
+  case (n, sum) => success(Left((n - 1, sum + n)), s"Adding $n")
+
+total.result
+// Right(5000050000)
+```
+
+A failed step stops the loop, and the log keeps every step up to the failure.
+
 ## Public tree traversal
 
 Use `tree.fold[A]` to build reports, custom renderers, or integration data without parsing `render` or accessing private node types:

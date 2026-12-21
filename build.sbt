@@ -20,7 +20,8 @@ lazy val root = (project in file("."))
 lazy val core = (project in file("core"))
   .settings(
     commonSettings,
-    name := "treelog-direct-core"
+    name                                     := "treelog-direct-core",
+    libraryDependencies += "org.scalameta" %% "munit-scalacheck" % "1.3.1" % Test
   )
 
 lazy val cats = (project in file("cats"))
