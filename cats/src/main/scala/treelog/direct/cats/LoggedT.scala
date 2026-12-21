@@ -123,8 +123,10 @@ object LoggedT:
 
   /** Wraps the body log under a branch.
     *
-    * `body` is evaluated inside `F`, so an exception thrown while building it is raised in `F` when `F` runs, as with `flatMap`. Use typed
-    * failures when the partial tree must be preserved.
+    * Evaluation of `body` follows the semantics of `F.flatMap`. With IO, construction is deferred until execution and exceptions become
+    * failed effects. Strict effects may evaluate immediately.
+    *
+    * Use typed failures when the partial tree must be preserved.
     */
   def branch[F[_]: Monad, E, A](label: String)(body: => LoggedT[F, E, A]): LoggedT[F, E, A] =
     LoggedT(Monad[F].unit.flatMap(_ => body.value).map(out => Logged(out.result, Tree.branch(label, out.tree))))
