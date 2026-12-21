@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb to build this project: installs Temurin JDK 17 (as in CI) and the
+# sbt runner with coursier, then fetches sbt and every dependency and compiles once so
+# the caches land in the orb snapshot.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+bin="$HOME/.local/bin" # already on PATH in orbs
+cs="$bin/cs"
+jdk="$HOME/.local/share/jdk-17"
+mkdir -p "$bin"
+
+step() {
+  local name="$1" start=$SECONDS
+  shift
+  echo "==> $name"
+  "$@"
+  echo "    $name took $((SECONDS - start))s"
+}
+
+install_coursier() {
+  curl -fsSL --compressed https://github.com/coursier/coursier/releases/latest/download/cs-x86_64-pc-linux.gz |
+    gzip -d >"$cs.tmp"
+  chmod +x "$cs.tmp"
+  mv "$cs.tmp" "$cs"
+}
+
+install_jdk() {
+  ln -sfn "$("$cs" java-home --jvm temurin:17)" "$jdk"
+  ln -sfn "$jdk/bin/java" "$bin/java"
+}
+
+warm_build() {
+  # --server keeps sbt in the foreground, so no background server outlives setup.
+  sbt --server --batch Test/compile
+}
+
+[ -x "$cs" ] || step "Install coursier" install_coursier
+[ -x "$jdk/bin/java" ] && [ -L "$bin/java" ] || step "Install Temurin JDK 17" install_jdk
+[ -x "$bin/sbt" ] || step "Install sbt runner" "$cs" install --install-dir "$bin" sbt
+step "Fetch dependencies and compile" warm_build
