@@ -109,5 +109,12 @@ object LoggedT:
   ): LoggedT[F, E, Unit] =
     fromLogged(Logged.require(condition, error, successLabel, failureLabel))
 
-  def branch[F[_]: Functor, E, A](label: String)(body: => LoggedT[F, E, A]): LoggedT[F, E, A] =
-    LoggedT(body.value.map(out => Logged(out.result, Tree.branch(label, out.tree))))
+  /** Wraps the body log under a branch.
+    *
+    * Evaluation of `body` follows the semantics of `F.flatMap`. With IO, construction is deferred until execution and exceptions become
+    * failed effects. Strict effects may evaluate immediately.
+    *
+    * Use typed failures when the partial tree must be preserved.
+    */
+  def branch[F[_]: Monad, E, A](label: String)(body: => LoggedT[F, E, A]): LoggedT[F, E, A] =
+    LoggedT(Monad[F].unit.flatMap(_ => body.value).map(out => Logged(out.result, Tree.branch(label, out.tree))))

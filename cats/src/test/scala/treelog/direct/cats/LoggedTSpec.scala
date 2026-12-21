@@ -126,6 +126,18 @@ class LoggedTSpec extends munit.CatsEffectSuite:
           |  Got sum: 3""".stripMargin
       )
 
+  test("branch builds its body when the effect runs"):
+    var built  = false
+    val output =
+      LoggedT.branch[IO, String, Int]("Adding"):
+        built = true
+        throw new RuntimeException("boom")
+
+    assert(!built)
+    output.value.attempt.map: result =>
+      assert(built)
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
   test("short-circuits failures and keeps the partial tree"):
     val output =
       LoggedT.branch("Adding"):
