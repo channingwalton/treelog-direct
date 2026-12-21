@@ -64,20 +64,14 @@ object LoggedT:
     successLabel: A => String,
     failureLabel: E => String
   ): LoggedT[F, E, A] =
-    fromLogged:
-      value match
-        case Right(successValue) => Logged.success(successValue, successLabel(successValue))
-        case Left(error)         => Logged.failure(error, failureLabel(error))
+    fromLogged(Logged.fromEither(value, successLabel, failureLabel))
 
   def fromEitherF[F[_]: Functor, E, A](
     value: F[Either[E, A]],
     successLabel: A => String,
     failureLabel: E => String
   ): LoggedT[F, E, A] =
-    LoggedT:
-      value.map:
-        case Right(successValue) => Logged.success(successValue, successLabel(successValue))
-        case Left(error)         => Logged.failure(error, failureLabel(error))
+    LoggedT(value.map(Logged.fromEither(_, successLabel, failureLabel)))
 
   def liftF[F[_]: Functor, E, A](value: F[A], label: A => String): LoggedT[F, E, A] =
     LoggedT(value.map(a => Logged.success(a, label(a))))
@@ -91,13 +85,7 @@ object LoggedT:
     successLabel: A => String,
     failureLabel: E => String
   ): LoggedT[F, E, A] =
-    LoggedT:
-      value.attempt.map:
-        case Right(successValue) =>
-          Logged.success(successValue, successLabel(successValue))
-        case Left(throwable)     =>
-          val error = onThrowable(throwable)
-          Logged.failure(error, failureLabel(error))
+    fromEitherF(value.attempt.map(_.leftMap(onThrowable)), successLabel, failureLabel)
 
   def success[F[_]: Applicative, E, A](value: A, label: String): LoggedT[F, E, A] =
     fromLogged(Logged.success(value, label))

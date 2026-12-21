@@ -30,10 +30,10 @@ object Logged:
   def pure[E, A](value: A): Logged[E, A] =
     Logged(Right(value), Tree.empty)
 
-  def fromEither[E, A](value: Either[E, A], label: String): Logged[E, A] =
+  def fromEither[E, A](value: Either[E, A], successLabel: A => String, failureLabel: E => String): Logged[E, A] =
     value match
-      case Right(successValue) => success(successValue, label)
-      case Left(error)         => failure(error, label)
+      case Right(successValue) => success(successValue, successLabel(successValue))
+      case Left(error)         => failure(error, failureLabel(error))
 
   def success[A](value: A, label: String): Logged[Nothing, A] =
     Logged(Right(value), Tree.leaf(label, success = true))
