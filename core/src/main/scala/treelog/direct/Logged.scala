@@ -1,5 +1,7 @@
 package treelog.direct
 
+import scala.annotation.tailrec
+
 final case class Logged[+E, +A](result: Either[E, A], tree: Tree):
   scala.Predef.require(
     result.isRight == tree.isSuccess,
@@ -49,6 +51,23 @@ object Logged:
   def branch[E, A](label: String)(body: => Logged[E, A]): Logged[E, A] =
     val out = body
     Logged(out.result, Tree.branch(label, out.tree))
+
+  /** Repeats `f` until it returns `Right(Right(result))` or a failure, without growing the call stack.
+    *
+    * `Right(Left(next))` runs another step with `next`. Each step's log follows the previous one, as with `flatMap`. A failed step stops
+    * the loop and keeps the log so far. Use this instead of recursive `flatMap` calls for loops that may run many steps.
+    */
+  def tailRecM[E, A, B](initial: A)(f: A => Logged[E, Either[A, B]]): Logged[E, B] =
+    @tailrec
+    def loop(current: A, tree: Tree): Logged[E, B] =
+      val step = f(current)
+      val log  = Tree.combine(tree, step.tree)
+      step.result match
+        case Left(error)         => Logged(Left(error), log)
+        case Right(Left(next))   => loop(next, log)
+        case Right(Right(value)) => Logged(Right(value), log)
+
+    loop(initial, Tree.empty)
 
   /** Creates a logged requirement check.
     *
