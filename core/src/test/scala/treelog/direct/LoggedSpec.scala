@@ -53,13 +53,13 @@ class LoggedSpec extends munit.ScalaCheckSuite:
     assertEquals(output.tree.render, "")
 
   test("constructs logged values from either"):
-    val success = Logged.fromEither[String, Int](Right(1), "Got one")
-    val failure = Logged.fromEither[String, Int](Left("No one"), "Could not get one")
+    def logged(value: Either[String, Int]) =
+      Logged.fromEither(value, one => s"Got $one", error => s"Could not get one: $error")
 
-    assertEquals(success.result, Right(1))
-    assertEquals(success.tree.render, "Got one")
-    assertEquals(failure.result, Left("No one"))
-    assertEquals(failure.tree.render, "Could not get one: Failed")
+    assertEquals(logged(Right(1)).result, Right(1))
+    assertEquals(logged(Right(1)).tree.render, "Got 1")
+    assertEquals(logged(Left("No one")).result, Left("No one"))
+    assertEquals(logged(Left("No one")).tree.render, "Could not get one: No one: Failed")
 
   test("rejects inconsistent result and tree states"):
     val _ = intercept[IllegalArgumentException]:
