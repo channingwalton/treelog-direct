@@ -138,6 +138,45 @@ class LoggedTSpec extends munit.CatsEffectSuite:
       assert(built)
       assertEquals(result.left.map(_.getMessage), Left("boom"))
 
+  test("require evaluates its error and labels when the effect runs"):
+    var evaluated = false
+    val output    =
+      LoggedT.require[IO, String](
+        condition = false,
+        error = { evaluated = true; throw new RuntimeException("boom") },
+        successLabel = "Passed",
+        failureLabel = "Failed"
+      )
+
+    assert(!evaluated)
+    output.value.attempt.map: result =>
+      assert(evaluated)
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
+  test("fromEither calls its labels when the effect runs"):
+    var called = false
+    val output =
+      LoggedT.fromEither[IO, String, Int](
+        Right(1),
+        _ => { called = true; throw new RuntimeException("boom") },
+        identity
+      )
+
+    assert(!called)
+    output.value.attempt.map: result =>
+      assert(called)
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
+  test("success calls its label function when the effect runs"):
+    var called = false
+    val output =
+      LoggedT.success[IO, String, Int](1, (_: Int) => { called = true; throw new RuntimeException("boom") })
+
+    assert(!called)
+    output.value.attempt.map: result =>
+      assert(called)
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
   test("short-circuits failures and keeps the partial tree"):
     val output =
       LoggedT.branch("Adding"):
