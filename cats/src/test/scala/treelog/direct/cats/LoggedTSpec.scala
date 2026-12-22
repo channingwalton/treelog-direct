@@ -138,6 +138,89 @@ class LoggedTSpec extends munit.CatsEffectSuite:
       assert(built)
       assertEquals(result.left.map(_.getMessage), Left("boom"))
 
+  test("require evaluates its error and labels when the effect runs"):
+    var evaluated = false
+    val output    =
+      LoggedT.require[IO, String](
+        condition = false,
+        error = { evaluated = true; throw new RuntimeException("boom") },
+        successLabel = "Passed",
+        failureLabel = "Failed"
+      )
+
+    assert(!evaluated)
+    output.value.attempt.map: result =>
+      assert(evaluated)
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
+  test("require evaluates only its failure arguments when the condition fails"):
+    val evaluations = Evaluations()
+    val output      =
+      LoggedT.require[IO, String](
+        condition = false,
+        error = evaluations.record("error")("error"),
+        successLabel = evaluations.record("successLabel")("Passed"),
+        failureLabel = evaluations.boom("failureLabel")
+      )
+
+    assertEquals(evaluations.recorded, Set.empty[String])
+    output.value.attempt.map: result =>
+      assertEquals(evaluations.recorded, Set("error", "failureLabel"))
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
+  test("require evaluates only its success label when the condition holds"):
+    val evaluations = Evaluations()
+    val output      =
+      LoggedT.require[IO, String](
+        condition = true,
+        error = evaluations.record("error")("error"),
+        successLabel = evaluations.boom("successLabel"),
+        failureLabel = evaluations.record("failureLabel")("Failed")
+      )
+
+    assertEquals(evaluations.recorded, Set.empty[String])
+    output.value.attempt.map: result =>
+      assertEquals(evaluations.recorded, Set("successLabel"))
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
+  test("fromEither calls only its success label for a success"):
+    val evaluations = Evaluations()
+    val output      =
+      LoggedT.fromEither[IO, String, Int](
+        Right(1),
+        _ => evaluations.boom("successLabel"),
+        error => evaluations.record("failureLabel")(error)
+      )
+
+    assertEquals(evaluations.recorded, Set.empty[String])
+    output.value.attempt.map: result =>
+      assertEquals(evaluations.recorded, Set("successLabel"))
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
+  test("fromEither calls only its failure label for a failure"):
+    val evaluations = Evaluations()
+    val output      =
+      LoggedT.fromEither[IO, String, Int](
+        Left("No value"),
+        value => evaluations.record("successLabel")(value.toString),
+        _ => evaluations.boom("failureLabel")
+      )
+
+    assertEquals(evaluations.recorded, Set.empty[String])
+    output.value.attempt.map: result =>
+      assertEquals(evaluations.recorded, Set("failureLabel"))
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
+  test("success calls its label function when the effect runs"):
+    var called = false
+    val output =
+      LoggedT.success[IO, String, Int](1, (_: Int) => { called = true; throw new RuntimeException("boom") })
+
+    assert(!called)
+    output.value.attempt.map: result =>
+      assert(called)
+      assertEquals(result.left.map(_.getMessage), Left("boom"))
+
   test("short-circuits failures and keeps the partial tree"):
     val output =
       LoggedT.branch("Adding"):
@@ -181,3 +264,16 @@ class LoggedTSpec extends munit.CatsEffectSuite:
       .map: logged =>
         assertEquals(logged.result, Right(1))
         assertEquals(logged.tree.render, "Got one")
+
+  /** Records the names of the arguments that a test evaluates. */
+  final private class Evaluations:
+    private val names = scala.collection.mutable.ListBuffer.empty[String]
+
+    def record[A](name: String)(value: => A): A =
+      val _ = names += name
+      value
+
+    def boom(name: String): Nothing =
+      record(name)(throw new RuntimeException("boom"))
+
+    def recorded: Set[String] = names.toSet

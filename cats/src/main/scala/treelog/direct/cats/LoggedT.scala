@@ -64,7 +64,7 @@ object LoggedT:
     successLabel: A => String,
     failureLabel: E => String
   ): LoggedT[F, E, A] =
-    fromLogged(Logged.fromEither(value, successLabel, failureLabel))
+    LoggedT(Applicative[F].unit.map(_ => Logged.fromEither(value, successLabel, failureLabel)))
 
   def fromEitherF[F[_]: Functor, E, A](
     value: F[Either[E, A]],
@@ -91,7 +91,7 @@ object LoggedT:
     fromLogged(Logged.success(value, label))
 
   def success[F[_]: Applicative, E, A](value: A, label: A => String): LoggedT[F, E, A] =
-    success(value, label(value))
+    LoggedT(Applicative[F].unit.map(_ => Logged.success(value, label)))
 
   // Keep the original two-type-argument form source-compatible while allowing
   // callers to select the invariant success type explicitly or by expected type.
@@ -101,13 +101,18 @@ object LoggedT:
   def failure[F[_]: Applicative, E, A](error: E, label: String)(using scala.DummyImplicit): LoggedT[F, E, A] =
     fromLogged(Logged.failure(error, label))
 
+  /** Creates a logged requirement check.
+    *
+    * `error` and the labels are evaluated inside `F`, with the semantics of `F.map`. With IO, they are evaluated when the effect runs, and
+    * exceptions become failed effects. Strict effects may evaluate them immediately.
+    */
   def require[F[_]: Applicative, E](
     condition: Boolean,
     error: => E,
     successLabel: => String,
     failureLabel: => String
   ): LoggedT[F, E, Unit] =
-    fromLogged(Logged.require(condition, error, successLabel, failureLabel))
+    LoggedT(Applicative[F].unit.map(_ => Logged.require(condition, error, successLabel, failureLabel)))
 
   /** Wraps the body log under a branch.
     *
